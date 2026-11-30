@@ -14,6 +14,7 @@ import java.text.DateFormat
 import java.util.Date
 
 class MainActivity:Activity(){
+ private val updater by lazy{AppUpdater(this)}
  private val prefs by lazy{getSharedPreferences("naks_v1",MODE_PRIVATE)}
  private lateinit var root:LinearLayout
  private lateinit var bank:Map<String,Question>
@@ -27,17 +28,20 @@ class MainActivity:Activity(){
  override fun onCreate(state:Bundle?){
   super.onCreate(state);window.statusBarColor=0xff193c58.toInt()
   bank=try{
-   val a=JSONArray(assets.open("questions.json").bufferedReader().use{it.readText()})
-   (0 until a.length()).map{a.getJSONObject(it)}.map{o->
-    val opts=o.getJSONArray("options")
-    Question(o.getString("id"),o.getInt("group"),o.getString("question"),(0 until opts.length()).map{opts.getString(it)},o.getInt("correct"),o.getString("explanation"),o.getString("diagram"),o.getString("source"),o.getString("url"),o.getBoolean("provisional"))
-   }.associateBy{it.id}
-  }catch(e:Exception){layout("Ошибка базы");label("Не удалось прочитать вопросы.");return}
+   QuestionBank.parse(assets.open("questions.json").bufferedReader(Charsets.UTF_8).use{it.readText()})
+  }catch(e:Exception){
+   android.util.Log.e("NaksQuestionBank","Cannot load bundled questions",e)
+   layout("Ошибка базы");label("Не удалось прочитать вопросы.");label(e.javaClass.simpleName+": "+(e.message ?: "Неизвестная ошибка"),14)
+   button("Повторить"){recreate()}
+   button("Проверить обновление"){updater.check(true)}
+   return
+  }
   groups.clear();groups.addAll(prefs.getString("groups","0,1,2,5")!!.split(",").mapNotNull{it.toIntOrNull()}.filter{it in 0..13})
   count=prefs.getInt("count",20)
   items=runCatching{decode(JSONArray(prefs.getString("active","[]")!!))}.getOrDefault(mutableListOf())
   index=prefs.getInt("index",0).coerceIn(0,(items.size-1).coerceAtLeast(0))
   home()
+  if(state==null)updater.check(false)
  }
  private fun layout(title:String){
   val scroll=ScrollView(this);scroll.isFillViewport=true
@@ -72,6 +76,8 @@ class MainActivity:Activity(){
   button("Начать экзамен"){start(false)}
   button("Работа над ошибками"){start(true)}
   button("История результатов"){history()}
+  button("Проверить обновление"){updater.check(true)}
+  label("Версия "+BuildConfig.VERSION_NAME,13)
   button("Разрешить повторение вопросов"){AlertDialog.Builder(this).setMessage("Сбросить список пройденных вопросов? История останется.").setPositiveButton("Сбросить"){_,_->prefs.edit().remove("seen").apply();home()}.setNegativeButton("Отмена",null).show()}
  }
  private fun start(review:Boolean){
