@@ -76,6 +76,7 @@ class MainActivity:Activity(){
   button("Начать экзамен"){start(false)}
   button("Работа над ошибками"){start(true)}
   button("История результатов"){history()}
+  button("Практический экзамен • техкарты"){practice()}
   button("Проверить обновление"){updater.check(true)}
   label("Версия "+BuildConfig.VERSION_NAME,13)
   button("Разрешить повторение вопросов"){AlertDialog.Builder(this).setMessage("Сбросить список пройденных вопросов? История останется.").setPositiveButton("Сбросить"){_,_->prefs.edit().remove("seen").apply();home()}.setNegativeButton("Отмена",null).show()}
@@ -144,5 +145,52 @@ class MainActivity:Activity(){
   for(n in h.length()-1 downTo 0){val e=h.getJSONObject(n);val done=decode(e.getJSONArray("items"));val(g,t)=Exam.score(bank,done);button(DateFormat.getDateTimeInstance().format(Date(e.getLong("date")))+" • "+g+"/"+t){result(done,false)}}
   button("Назад"){home()}
  }
- @Deprecated("Legacy navigation") override fun onBackPressed(){if(page=="home")super.onBackPressed()else{if(page=="exam")save();home()}}
+ private val practiceFile by lazy{android.util.AtomicFile(java.io.File(noBackupFilesDir,"practice_cards.json"))}
+ private fun practice(){
+  page="practice";layout("Практический экзамен")
+  label("Личные учебные технологические карты. Данные хранятся на устройстве; не заменяют утверждённые оригиналы.",14)
+  button("Импортировать карты JSON"){
+   val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="*/*";putExtra(Intent.EXTRA_MIME_TYPES,arrayOf("application/json","text/plain","application/octet-stream"))}
+   runCatching{startActivityForResult(intent,701)}.onFailure{Toast.makeText(this,"Нет приложения для выбора файла",Toast.LENGTH_LONG).show()}
+  }
+  val cards=try{if(practiceFile.baseFile.exists())PracticeCards.parse(practiceFile.readFully().toString(Charsets.UTF_8))else emptyList()}catch(e:Exception){label("Не удалось прочитать карты: "+e.message,14);emptyList()}
+  label("Карт: "+cards.size+" • КСС: "+cards.sumOf{it.kss},18,true)
+  if(cards.isEmpty())label("Выберите полученный файл naks_practice_cards.json. Новый импорт заменяет весь предыдущий набор.",14)
+  for(card in cards)button(card.title){practiceDetail(card)}
+  button("Назад"){home()}
+ }
+ private fun practiceDetail(c:PracticeCard){
+  page="practiceDetail";layout(c.title)
+  label("Материал: "+c.material);label("Количество КСС: "+c.kss)
+  label(c.equipment)
+  label("Сборка",19,true);label(c.assembly)
+  label("Размеры и допуски",19,true);label(c.geometry)
+  label("Порядок сварки",19,true);label(c.sequence)
+  label("Режимы сварки",19,true)
+  for(m in c.modes){label("Валики "+m.passes+" • Ø"+m.electrode+" мм • "+m.current+" А",17,true);label(m.polarity,14)}
+  label("Источник и ограничения",19,true);label(c.source,14);label(c.notes,14)
+  button("К списку карт"){practice()}
+ }
+ @Deprecated("Legacy document picker")
+ override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
+  super.onActivityResult(requestCode,resultCode,data)
+  if(requestCode!=701||resultCode!=RESULT_OK)return
+  val uri=data?.data?:return
+  try{
+   val bytes=contentResolver.openInputStream(uri)?.use{input->
+    val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)
+    while(true){val n=input.read(buffer);if(n<0)break;require(out.size()+n<=PracticeCards.MAX_BYTES){"Файл слишком большой"};out.write(buffer,0,n)}
+    out.toByteArray()
+   }?:error("Файл не читается")
+   val cards=PracticeCards.parse(bytes.toString(Charsets.UTF_8))
+   AlertDialog.Builder(this).setTitle("Импорт карт").setMessage("Заменить текущий набор на "+cards.size+" карт?").setPositiveButton("Импортировать"){_,_->
+    try{
+     val stream=practiceFile.startWrite()
+     try{stream.write(bytes);practiceFile.finishWrite(stream)}catch(e:Exception){practiceFile.failWrite(stream);throw e}
+     practice()
+    }catch(e:Exception){AlertDialog.Builder(this).setMessage("Ошибка сохранения: "+e.message).setPositiveButton("OK",null).show()}
+   }.setNegativeButton("Отмена",null).show()
+  }catch(e:Exception){AlertDialog.Builder(this).setMessage("Ошибка импорта: "+e.message).setPositiveButton("OK",null).show()}
+ }
+ @Deprecated("Legacy navigation") override fun onBackPressed(){if(page=="practiceDetail")practice()else if(page=="home")super.onBackPressed()else{if(page=="exam")save();home()}}
 }
