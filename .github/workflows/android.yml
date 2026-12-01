@@ -65,7 +65,7 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Build and publish signed release
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'push' && github.event.head_commit.message == 'Authorize NAKS signed release v0.1.2 (NAKS-019)'))
         env:
           KEYSTORE_B64: ${{ secrets.NAKS_KEYSTORE_B64 }}
           NAKS_STORE_PASSWORD: ${{ secrets.NAKS_STORE_PASSWORD }}
@@ -84,7 +84,8 @@ jobs:
           code=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)
           version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
           test -n "$code" && test -n "$version"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then test "$version" = "0.1.2" && test "$code" = 3; fi
           apk="Naks-release-$code.apk"
           cp app/build/outputs/apk/release/app-release.apk "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
           gh release create "v$version" "$apk" --target "$GITHUB_SHA" --title "НАКС $version" --generate-notes
