@@ -10,7 +10,7 @@ class QuestionBankTest {
   assertTrue(questions.size>=48)
   assertEquals("",questions.getValue("B01-2").diagram)
   assertTrue(questions.values.all{it.options.size==4 && it.correct in it.options.indices})
-  assertTrue(setOf(0,1,2,5).all{g->questions.values.any{it.group==g}})
+  assertTrue(setOf(0,1,2,4,5).all{g->questions.values.any{it.group==g}})
  }
  @Test fun missingOptionalDiagramDoesNotBreakEntireBank(){
   val array=JSONArray(raw())
